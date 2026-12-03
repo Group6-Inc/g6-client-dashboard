@@ -1085,7 +1085,10 @@ function g6_settings_page_render(): void {
 
 				<!-- Settings fields (hidden when customizer is disabled) -->
 				<div id="g6-login-fields" <?php if ( ! $login_on ) echo 'style="display:none"'; ?>>
-				<div class="g6s-grid" style="padding-top:0;">
+				<div class="g6l-split">
+
+					<!-- Options: one narrow column, stacked -->
+					<div class="g6l-split__options">
 
 					<!-- Layout -->
 					<div class="g6s-card g6s-card--full">
@@ -1108,34 +1111,6 @@ function g6_settings_page_render(): void {
 									</div>
 								</label>
 							</div>
-						</div>
-					</div>
-
-					<!-- Preview -->
-					<div class="g6s-card g6s-card--full">
-						<div class="g6s-card__header">
-							<h3 class="g6s-card__title">Preview</h3>
-							<p class="g6s-card__desc">Follows the fields below as you change them. Nothing is saved until you click Save.</p>
-						</div>
-						<div class="g6l-preview-bar">
-							<div class="g6l-seg" role="group" aria-label="Screen" data-group="screen">
-								<button type="button" data-value="login" aria-pressed="true">Log in</button>
-								<button type="button" data-value="lostpassword" aria-pressed="false">Lost password</button>
-								<button type="button" data-value="confirm_admin_email" aria-pressed="false">Admin email check</button>
-								<button type="button" data-value="interim" aria-pressed="false">Session expired popup</button>
-							</div>
-							<div class="g6l-seg" role="group" aria-label="Device" data-group="device">
-								<button type="button" data-value="desktop" aria-pressed="true">Desktop</button>
-								<button type="button" data-value="mobile" aria-pressed="false">Mobile</button>
-							</div>
-						</div>
-						<div class="g6l-preview" id="g6l-preview"
-							data-src="<?php echo esc_url( admin_url( 'admin-post.php?action=g6_login_preview' ) ); ?>"
-							data-default-logo="<?php echo esc_url( admin_url( 'images/wordpress-logo.svg' ) ); ?>">
-							<div class="g6l-preview__frame">
-								<iframe title="Login page preview"></iframe>
-							</div>
-							<p class="g6l-preview__error" hidden>The preview could not load. A security plugin or header may be stopping admin pages from loading in a frame.</p>
 						</div>
 					</div>
 
@@ -1227,7 +1202,40 @@ function g6_settings_page_render(): void {
 						</div>
 					</div>
 
-				</div><!-- /.g6s-grid -->
+					</div><!-- /.g6l-split__options -->
+
+					<!-- Preview: the wide column, kept in view while scrolling the options -->
+					<div class="g6l-split__preview">
+					<!-- Preview -->
+					<div class="g6s-card g6s-card--full">
+						<div class="g6s-card__header">
+							<h3 class="g6s-card__title">Preview</h3>
+							<p class="g6s-card__desc">Follows your changes as you make them. Nothing is saved until you click Save.</p>
+						</div>
+						<div class="g6l-preview-bar">
+							<div class="g6l-seg" role="group" aria-label="Screen" data-group="screen">
+								<button type="button" data-value="login" aria-pressed="true">Log in</button>
+								<button type="button" data-value="lostpassword" aria-pressed="false">Lost password</button>
+								<button type="button" data-value="confirm_admin_email" aria-pressed="false">Admin email check</button>
+								<button type="button" data-value="interim" aria-pressed="false">Session expired popup</button>
+							</div>
+							<div class="g6l-seg" role="group" aria-label="Device" data-group="device">
+								<button type="button" data-value="desktop" aria-pressed="true">Desktop</button>
+								<button type="button" data-value="mobile" aria-pressed="false">Mobile</button>
+							</div>
+						</div>
+						<div class="g6l-preview" id="g6l-preview"
+							data-src="<?php echo esc_url( admin_url( 'admin-post.php?action=g6_login_preview' ) ); ?>"
+							data-default-logo="<?php echo esc_url( admin_url( 'images/wordpress-logo.svg' ) ); ?>">
+							<div class="g6l-preview__frame">
+								<iframe title="Login page preview"></iframe>
+							</div>
+							<p class="g6l-preview__error" hidden>The preview could not load. A security plugin or header may be stopping admin pages from loading in a frame.</p>
+						</div>
+					</div>
+					</div><!-- /.g6l-split__preview -->
+
+				</div><!-- /.g6l-split -->
 				</div><!-- /#g6-login-fields -->
 
 			</div><!-- /tab: login -->
@@ -1625,6 +1633,14 @@ function g6_settings_page_render(): void {
 		.g6l-contrast { margin: 12px 0 0; font-size: 12px; color: #6b7280; }
 		.g6l-contrast--low { color: #b91c1c; font-weight: 600; }
 		.g6l-contrast__chip { display: inline-block; padding: 2px 8px; border-radius: 4px; margin-right: 6px; font-weight: 600; }
+		/* Login tab: options stacked in a narrow left column, preview on the right and kept in view. */
+		.g6l-split { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 14px; align-items: start; padding: 0 0 24px; }
+		.g6l-split__options { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+		.g6l-split__preview { position: sticky; top: 46px; min-width: 0; }
+		@media (max-width: 1100px) {
+			.g6l-split { grid-template-columns: 1fr; }
+			.g6l-split__preview { position: static; order: -1; }
+		}
 		.g6l-preview-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 		.g6l-seg { display: inline-flex; flex-wrap: wrap; border: 1.5px solid #d1d5db; border-radius: 6px; overflow: hidden; }
 		.g6l-seg button { border: 0; background: #fff; padding: 6px 12px; font-size: 12px; line-height: 1.4; color: #374151; cursor: pointer; }
@@ -2085,9 +2101,9 @@ function g6_settings_page_render(): void {
 			var error  = preview.querySelector('.g6l-preview__error');
 			var fields = document.getElementById('g6-login-fields');
 			var SIZES  = {
-				desktop: { w: 1280, h: 800, maxH: 560 },
-				mobile:  { w: 390,  h: 780, maxH: 560 },
-				interim: { w: 380,  h: 385, maxH: 385 }   // wp-auth-check: 380 wide, 415 max minus 30 padding
+				desktop: { w: 1280, h: 800 },
+				mobile:  { w: 390,  h: 780 },
+				interim: { w: 380,  h: 385 }   // wp-auth-check: 380 wide, 415 max minus 30 padding
 			};
 			var state  = { screen: 'login', device: 'desktop' };
 			var loaded = '';
@@ -2129,7 +2145,10 @@ function g6_settings_page_render(): void {
 				var size  = SIZES[popup ? 'interim' : state.device];
 				var avail = preview.clientWidth - 32;
 				if (avail <= 0) return false;
-				var scale = Math.min(1, avail / size.w, size.maxH / size.h);
+				// The column is sticky, so the whole card has to fit the window: leave room
+				// for the admin bar, the card header and the screen/device buttons.
+				var maxH  = popup ? size.h : Math.max(320, window.innerHeight - 240);
+				var scale = Math.min(1, avail / size.w, maxH / size.h);
 				wrap.style.width  = Math.round(size.w * scale) + 'px';
 				wrap.style.height = Math.round(size.h * scale) + 'px';
 				iframe.style.width  = size.w + 'px';
@@ -2179,6 +2198,7 @@ function g6_settings_page_render(): void {
 				fields.addEventListener('change', apply);
 			}
 			if (window.ResizeObserver) new ResizeObserver(refresh).observe(preview);
+			window.addEventListener("resize", refresh);
 			refresh();
 		})();
 
