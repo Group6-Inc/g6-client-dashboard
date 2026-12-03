@@ -44,6 +44,22 @@ function g6_add_settings_page(): void {
 	} );
 }
 
+// ── Login tab live preview (iframe source) ────────────────────────────────────
+// Shows the SAVED settings; the settings page then overrides the CSS variables
+// with whatever is in the fields, so it follows edits before they are saved.
+
+add_action( 'admin_post_g6_login_preview', 'g6_login_preview_render' );
+
+function g6_login_preview_render(): void {
+	if ( ! current_user_can( 'manage_options' ) || ! g6_is_group6_user() ) {
+		wp_die( 'You are not allowed to view this preview.', 403 );
+	}
+	require_once G6_DASHBOARD_DIR . 'includes/login-customizer.php';
+	$cfg = array_merge( g6_default_config()['login'], g6_get_client_config()['login'] ?? [] );
+	( new G6_Login_Customizer( $cfg, false ) )->render_preview( sanitize_key( $_GET['screen'] ?? 'login' ) );
+	exit;
+}
+
 // ── Icon list (shared by guides + services repeaters) ─────────────────────────
 
 function g6_settings_icon_options(): array {
@@ -1095,6 +1111,34 @@ function g6_settings_page_render(): void {
 						</div>
 					</div>
 
+					<!-- Preview -->
+					<div class="g6s-card g6s-card--full">
+						<div class="g6s-card__header">
+							<h3 class="g6s-card__title">Preview</h3>
+							<p class="g6s-card__desc">Follows the fields below as you change them. Nothing is saved until you click Save.</p>
+						</div>
+						<div class="g6l-preview-bar">
+							<div class="g6l-seg" role="group" aria-label="Screen" data-group="screen">
+								<button type="button" data-value="login" aria-pressed="true">Log in</button>
+								<button type="button" data-value="lostpassword" aria-pressed="false">Lost password</button>
+								<button type="button" data-value="confirm_admin_email" aria-pressed="false">Admin email check</button>
+								<button type="button" data-value="interim" aria-pressed="false">Session expired popup</button>
+							</div>
+							<div class="g6l-seg" role="group" aria-label="Device" data-group="device">
+								<button type="button" data-value="desktop" aria-pressed="true">Desktop</button>
+								<button type="button" data-value="mobile" aria-pressed="false">Mobile</button>
+							</div>
+						</div>
+						<div class="g6l-preview" id="g6l-preview"
+							data-src="<?php echo esc_url( admin_url( 'admin-post.php?action=g6_login_preview' ) ); ?>"
+							data-default-logo="<?php echo esc_url( admin_url( 'images/wordpress-logo.svg' ) ); ?>">
+							<div class="g6l-preview__frame">
+								<iframe title="Login page preview"></iframe>
+							</div>
+							<p class="g6l-preview__error" hidden>The preview could not load. A security plugin or header may be stopping admin pages from loading in a frame.</p>
+						</div>
+					</div>
+
 					<!-- Logo -->
 					<div class="g6s-card">
 						<div class="g6s-card__header">
@@ -1581,6 +1625,20 @@ function g6_settings_page_render(): void {
 		.g6l-contrast { margin: 12px 0 0; font-size: 12px; color: #6b7280; }
 		.g6l-contrast--low { color: #b91c1c; font-weight: 600; }
 		.g6l-contrast__chip { display: inline-block; padding: 2px 8px; border-radius: 4px; margin-right: 6px; font-weight: 600; }
+		.g6l-preview-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+		.g6l-seg { display: inline-flex; flex-wrap: wrap; border: 1.5px solid #d1d5db; border-radius: 6px; overflow: hidden; }
+		.g6l-seg button { border: 0; background: #fff; padding: 6px 12px; font-size: 12px; line-height: 1.4; color: #374151; cursor: pointer; }
+		.g6l-seg button + button { border-left: 1px solid #e5e7eb; }
+		.g6l-seg button:hover { background: #f3f4f6; }
+		.g6l-seg button[aria-pressed="true"] { background: #111827; color: #fff; }
+		.g6l-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+		.g6l-seg button:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; }
+		.g6l-preview { position: relative; display: flex; justify-content: center; padding: 16px; border-radius: 8px; background: #e5e7eb; overflow: hidden; }
+		.g6l-preview--popup { background: #3f3f46; }
+		.g6l-preview__frame { flex: none; overflow: hidden; background: #fff; border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
+		.g6l-preview__frame iframe { display: block; border: 0; transform-origin: 0 0; }
+		.g6l-preview__error { position: absolute; inset: 16px; margin: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #fff; border-radius: 4px; color: #6b7280; }
+		.g6l-preview__error[hidden] { display: none; }
 		@media (max-width: 900px) { .g6l-colors { grid-template-columns: 1fr; } }
 		.g6l-color-input {
 			display: flex; align-items: center; gap: 8px;
@@ -1938,18 +1996,14 @@ function g6_settings_page_render(): void {
 			hex.addEventListener('input', function() {
 				if (/^#[0-9a-fA-F]{6}$/.test(this.value)) swatch.value = this.value;
 			});
-			swatch.addEventListener('input', function() { hex.value = this.value; hex.dispatchEvent(new Event('input')); });
+			swatch.addEventListener('input', function() { hex.value = this.value; hex.dispatchEvent(new Event('input', { bubbles: true })); });
 		});
 
-		// Button text contrast readout. Mirrors g6_readable_text_on() / g6_contrast_ratio()
-		// in config.php; only hex values can be measured, so var()/rgb() show no ratio.
-		(function() {
-			var out    = document.getElementById('g6l-contrast');
-			var bgIn   = document.getElementById('login_accent_color_hex');
-			var textIn = document.getElementById('login_button_text_color_hex');
-			var textSw = document.getElementById('login_button_text_color_swatch');
-			if (!out || !bgIn || !textIn) return;
-
+		// Colour helpers shared by the contrast readout and the preview.
+		// Mirror g6_sanitize_css_color(), g6_hex_to_rgb(), g6_contrast_ratio() and
+		// g6_readable_text_on() in config.php, so the preview shows what the login
+		// page will print. Only hex can be measured; var()/rgb() have no ratio.
+		var g6Color = (function() {
 			function rgb(hex) {
 				var m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec((hex || '').trim());
 				if (!m) return null;
@@ -1966,13 +2020,36 @@ function g6_settings_page_render(): void {
 				var la = lum(ca), lb = lum(cb);
 				return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 			}
+			function readableOn(bg) {
+				var w = ratio(bg, '#ffffff'), d = ratio(bg, '#111111');
+				return (w !== null && d !== null && d > w) ? '#111111' : '#ffffff';
+			}
+			function safe(value, fallback) {
+				var v = (value || '').trim();
+				if (!v || v.length > 100) return fallback;
+				if (!/^[#a-zA-Z0-9(),.%\s\/_-]+$/.test(v)) return fallback;
+				if (/(url|image-set|expression|image)\s*\(/i.test(v)) return fallback;
+				if (v.charAt(0) === '#' && !/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return fallback;
+				return v;
+			}
+			return { rgb: rgb, ratio: ratio, readableOn: readableOn, safe: safe };
+		})();
+
+		// Button text contrast readout.
+		(function() {
+			var out    = document.getElementById('g6l-contrast');
+			var bgIn   = document.getElementById('login_accent_color_hex');
+			var textIn = document.getElementById('login_button_text_color_hex');
+			var textSw = document.getElementById('login_button_text_color_swatch');
+			if (!out || !bgIn || !textIn) return;
+			var ratio = g6Color.ratio;
+
 			function update() {
 				var bg   = bgIn.value.trim();
 				var auto = !textIn.value.trim();
 				var text = textIn.value.trim();
 				if (auto) {
-					var w = ratio(bg, '#ffffff'), d = ratio(bg, '#111111');
-					text = (w !== null && d !== null && d > w) ? '#111111' : '#ffffff';
+					text = g6Color.readableOn(bg);
 					if (textSw) textSw.value = text;
 				}
 				var r = ratio(bg, text);
@@ -1989,12 +2066,120 @@ function g6_settings_page_render(): void {
 				out.appendChild(chip);
 				out.appendChild(document.createTextNode(
 					'Contrast ' + r.toFixed(1) + ':1' + (auto ? ' (auto)' : '') +
-					(low ? ' — below 4.5:1, hard to read. Pick a darker button or different text colour.' : ' — readable.')
+					(low ? ' — below 4.5:1, hard to read.' : ' — readable.')
 				));
 			}
 			bgIn.addEventListener('input', update);
 			textIn.addEventListener('input', update);
 			update();
+		})();
+
+		// Live preview. The iframe is a stand-alone copy of the login page whose
+		// CSS reads every setting from var(--g6-*) on <body>; this sets those
+		// variables from the fields, so it follows edits without reloading.
+		(function() {
+			var preview = document.getElementById('g6l-preview');
+			if (!preview) return;
+			var wrap   = preview.querySelector('.g6l-preview__frame');
+			var iframe = wrap.querySelector('iframe');
+			var error  = preview.querySelector('.g6l-preview__error');
+			var fields = document.getElementById('g6-login-fields');
+			var SIZES  = {
+				desktop: { w: 1280, h: 800, maxH: 560 },
+				mobile:  { w: 390,  h: 780, maxH: 560 },
+				interim: { w: 380,  h: 385, maxH: 385 }   // wp-auth-check: 380 wide, 415 max minus 30 padding
+			};
+			var state  = { screen: 'login', device: 'desktop' };
+			var loaded = '';
+
+			function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+			function cssUrl(u) { return 'url(' + JSON.stringify(u) + ')'; }
+
+			function vars() {
+				var accent = g6Color.safe(val('login_accent_color_hex'), '#ff6e61');
+				var rgb    = g6Color.rgb(accent);
+				var logo   = val('login_logo_url') || preview.dataset.defaultLogo;
+				var hero   = val('login_hero_image_url');
+				var height = parseInt(val('login_logo_height'), 10);
+				return {
+					'--g6-bg':          g6Color.safe(val('login_bg_color_hex'), '#111111'),
+					'--g6-accent':      accent,
+					'--g6-button-text': g6Color.safe(val('login_button_text_color_hex'), g6Color.readableOn(accent)),
+					'--g6-link':        g6Color.safe(val('login_link_color_hex'), '#ffffff'),
+					'--g6-logo':        cssUrl(logo),
+					'--g6-logo-h':      (isNaN(height) ? 65 : Math.abs(height)) + 'px',
+					'--g6-hero':        hero ? cssUrl(hero) : 'none',
+					'--wp-admin-theme-color--rgb': rgb ? rgb.join(', ') : null
+				};
+			}
+
+			function apply() {
+				var doc;
+				try { doc = iframe.contentDocument; } catch (e) { doc = null; }
+				if (!doc || !doc.body) return;
+				var v = vars();
+				Object.keys(v).forEach(function(name) {
+					if (v[name] === null) doc.body.style.removeProperty(name);
+					else doc.body.style.setProperty(name, v[name]);
+				});
+			}
+
+			function layout() {
+				var popup = state.screen === 'interim';
+				var size  = SIZES[popup ? 'interim' : state.device];
+				var avail = preview.clientWidth - 32;
+				if (avail <= 0) return false;
+				var scale = Math.min(1, avail / size.w, size.maxH / size.h);
+				wrap.style.width  = Math.round(size.w * scale) + 'px';
+				wrap.style.height = Math.round(size.h * scale) + 'px';
+				iframe.style.width  = size.w + 'px';
+				iframe.style.height = size.h + 'px';
+				iframe.style.transform = 'scale(' + scale + ')';
+				preview.classList.toggle('g6l-preview--popup', popup);
+				return true;
+			}
+
+			function load() {
+				var src = preview.dataset.src + '&screen=' + encodeURIComponent(state.screen);
+				if (loaded === src) return;
+				loaded = src;
+				error.hidden = true;
+				iframe.src = src;
+			}
+
+			// Only once the preview is on screen: the Login tab and the fields
+			// start hidden, and a hidden iframe has nothing to measure.
+			function refresh() { if (layout()) load(); }
+
+			iframe.addEventListener('load', function() {
+				var ok = false;
+				try { ok = !!iframe.contentDocument.getElementById('login'); } catch (e) { ok = false; }
+				error.hidden = ok;
+				if (ok) apply();
+			});
+
+			document.querySelectorAll('.g6l-seg').forEach(function(group) {
+				group.addEventListener('click', function(e) {
+					var btn = e.target.closest('button');
+					if (!btn || btn.disabled) return;
+					state[group.dataset.group] = btn.dataset.value;
+					group.querySelectorAll('button').forEach(function(b) {
+						b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+					});
+					// The popup is one fixed size, whatever the device.
+					document.querySelectorAll('.g6l-seg[data-group="device"] button').forEach(function(b) {
+						b.disabled = state.screen === 'interim';
+					});
+					refresh();
+				});
+			});
+
+			if (fields) {
+				fields.addEventListener('input', apply);
+				fields.addEventListener('change', apply);
+			}
+			if (window.ResizeObserver) new ResizeObserver(refresh).observe(preview);
+			refresh();
 		})();
 
 		// WordPress media library picker
@@ -2011,7 +2196,7 @@ function g6_settings_page_render(): void {
 					var attachment = frame.state().get('selection').first().toJSON();
 					var url        = attachment.url;
 					var input      = document.getElementById(targetId);
-					if (input) { input.value = url; input.dispatchEvent(new Event('input')); }
+					if (input) { input.value = url; input.dispatchEvent(new Event('input', { bubbles: true })); }
 				});
 				frame.open();
 			});

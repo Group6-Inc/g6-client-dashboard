@@ -77,16 +77,24 @@ function render(array $cfg): string {
 }
 
 $css = render([]);
-check('default: button text is auto dark', (bool) preg_match('/#wp-submit \{[^}]*color: #111111;/', $css));
-check('default: admin theme colour is the accent', str_contains($css, '--wp-admin-theme-color: #ff6e61;'));
+check('default: button text is auto dark', str_contains($css, '--g6-button-text: #111111;'));
+check('default: accent variable set', str_contains($css, '--g6-accent: #ff6e61;'));
+check('admin theme colour follows the accent', str_contains($css, '--wp-admin-theme-color: var(--g6-accent);'));
 check('default: rgb triplet for hex accent', str_contains($css, '--wp-admin-theme-color--rgb: 255, 110, 97;'));
+check('buttons read the variables', (bool) preg_match('/#wp-submit \{[^}]*color: var\(--g6-button-text\);/', $css));
+check('rules print no setting directly', !preg_match('/#ff6e61|#111111/', substr($css, strpos($css, "}\n") + 2)));
 
 $css = render(['button_text_color' => '#ffffff']);
-check('explicit button text wins over auto', (bool) preg_match('/#wp-submit \{[^}]*color: #ffffff;/', $css));
+check('explicit button text wins over auto', str_contains($css, '--g6-button-text: #ffffff;'));
 
 $css = render(['accent_color' => 'var(--brand)']);
-check('var() accent passes through', str_contains($css, '--wp-admin-theme-color: var(--brand);'));
+check('var() accent passes through', str_contains($css, '--g6-accent: var(--brand);'));
 check('var() accent: no rgb triplet', !str_contains($css, '--wp-admin-theme-color--rgb'));
+
+$css = render(['logo_url' => '', 'hero_image_url' => '', 'logo_height' => 80]);
+check('no logo: WordPress logo', str_contains($css, "--g6-logo: url('https://example.test/wp-admin/images/wordpress-logo.svg');"));
+check('no hero: none', str_contains($css, '--g6-hero: none;'));
+check('logo height variable', str_contains($css, '--g6-logo-h: 80px;'));
 
 $css = render([
     'bg_color'          => '#000;}</style><script>x</script>',
@@ -96,7 +104,7 @@ $css = render([
 ]);
 check('injected values never reach the CSS', !preg_match('/<script|<img|display:none|evil\.test/', $css));
 check('injected values fall back to defaults',
-    str_contains($css, 'background-color: #111111;') && str_contains($css, '--wp-admin-theme-color: #ff6e61;'));
+    str_contains($css, '--g6-bg: #111111;') && str_contains($css, '--g6-accent: #ff6e61;'));
 check('exactly one </style>', substr_count($css, '</style>') === 1);
 
 // ── header text ─────────────────────────────────────────────────────────
