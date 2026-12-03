@@ -85,6 +85,89 @@ function g6_widget_order( array $cfg ): array {
 	return array_values( array_unique( array_merge( $saved, $known ) ) );
 }
 
+/**
+ * A colour that is safe to print inside a CSS declaration, or $fallback.
+ *
+ * Not hex-only on purpose: the settings take var(--brand) and rgb()/hsl()
+ * as well. What it refuses is anything that could end the declaration or
+ * the <style> block (; { } < > quotes backslash colon) or load something
+ * (url(), image-set(), expression()). Every value printed into the login
+ * CSS passes through here, on save and again on output, so a value stored
+ * by an older version or pushed from elsewhere is held to the same rule.
+ */
+function g6_sanitize_css_color( mixed $value, string $fallback = '' ): string {
+	$value = is_string( $value ) ? trim( $value ) : '';
+
+	if ( '' === $value || strlen( $value ) > 100 ) {
+		return $fallback;
+	}
+	if ( ! preg_match( '/^[#a-zA-Z0-9(),.%\s\/_-]+$/', $value ) ) {
+		return $fallback;
+	}
+	if ( preg_match( '/(url|image-set|expression|image)\s*\(/i', $value ) ) {
+		return $fallback;
+	}
+	if ( '#' === $value[0] && ! preg_match( '/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $value ) ) {
+		return $fallback;
+	}
+
+	return $value;
+}
+
+/**
+ * [r, g, b] for a #rgb / #rrggbb (alpha ignored) colour, null for anything
+ * else — a var() or rgb() cannot be resolved on the server.
+ *
+ * @return array{0:int,1:int,2:int}|null
+ */
+function g6_hex_to_rgb( string $hex ): ?array {
+	if ( ! preg_match( '/^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $hex, $m ) ) {
+		return null;
+	}
+	$h = $m[1];
+	if ( strlen( $h ) <= 4 ) {
+		$h = $h[0] . $h[0] . $h[1] . $h[1] . $h[2] . $h[2];
+	}
+	return [ hexdec( substr( $h, 0, 2 ) ), hexdec( substr( $h, 2, 2 ) ), hexdec( substr( $h, 4, 2 ) ) ];
+}
+
+/** WCAG contrast ratio between two hex colours, or null if either is not hex. */
+function g6_contrast_ratio( string $a, string $b ): ?float {
+	$lum = static function ( ?array $rgb ): ?float {
+		if ( null === $rgb ) {
+			return null;
+		}
+		$c = array_map(
+			static function ( int $v ): float {
+				$s = $v / 255;
+				return $s <= 0.03928 ? $s / 12.92 : ( ( $s + 0.055 ) / 1.055 ) ** 2.4;
+			},
+			$rgb
+		);
+		return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2];
+	};
+	$la = $lum( g6_hex_to_rgb( $a ) );
+	$lb = $lum( g6_hex_to_rgb( $b ) );
+	if ( null === $la || null === $lb ) {
+		return null;
+	}
+	return ( max( $la, $lb ) + 0.05 ) / ( min( $la, $lb ) + 0.05 );
+}
+
+/**
+ * Text colour for a button of $bg when none was chosen: whichever of white
+ * and near-black reads better. White when $bg is not a hex value, since
+ * that is what the button had before this existed.
+ */
+function g6_readable_text_on( string $bg ): string {
+	$white = g6_contrast_ratio( $bg, '#ffffff' );
+	$dark  = g6_contrast_ratio( $bg, '#111111' );
+	if ( null === $white || null === $dark ) {
+		return '#ffffff';
+	}
+	return $dark > $white ? '#111111' : '#ffffff';
+}
+
 function g6_default_config(): array {
 	return [
 		'client_name'      => get_bloginfo( 'name' ),
@@ -272,6 +355,7 @@ function g6_default_config(): array {
 			'bg_color'       => '#111111',
 			'hero_image_url' => 'https://group6inc.com/wp-content/uploads/2024/07/project-hero-rr-d.jpg',
 			'accent_color'        => '#ff6e61',
+			'button_text_color'   => '',   // Empty = automatic (white or near-black, whichever reads better).
 			'link_color'          => '#ffffff',
 			'login_error_message' => '',
 		],

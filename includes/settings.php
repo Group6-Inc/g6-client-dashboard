@@ -44,6 +44,22 @@ function g6_add_settings_page(): void {
 	} );
 }
 
+// ── Login tab live preview (iframe source) ────────────────────────────────────
+// Shows the SAVED settings; the settings page then overrides the CSS variables
+// with whatever is in the fields, so it follows edits before they are saved.
+
+add_action( 'admin_post_g6_login_preview', 'g6_login_preview_render' );
+
+function g6_login_preview_render(): void {
+	if ( ! current_user_can( 'manage_options' ) || ! g6_is_group6_user() ) {
+		wp_die( 'You are not allowed to view this preview.', 403 );
+	}
+	require_once G6_DASHBOARD_DIR . 'includes/login-customizer.php';
+	$cfg = array_merge( g6_default_config()['login'], g6_get_client_config()['login'] ?? [] );
+	( new G6_Login_Customizer( $cfg, false ) )->render_preview( sanitize_key( $_GET['screen'] ?? 'login' ) );
+	exit;
+}
+
 // ── Icon list (shared by guides + services repeaters) ─────────────────────────
 
 function g6_settings_icon_options(): array {
@@ -292,10 +308,12 @@ function g6_settings_handle_save( array &$config ): void {
 		'layout'         => sanitize_text_field( $post['login_layout']        ?? $_ld['layout'] ),
 		'logo_url'       => esc_url_raw( $post['login_logo_url']              ?? '' ),
 		'logo_height'    => absint( $post['login_logo_height']                ?? $_ld['logo_height'] ),
-		'bg_color'       => sanitize_text_field( $post['login_bg_color']      ?? '' ) ?: $_ld['bg_color'],
+		// A colour that could break out of the login CSS is dropped back to the default.
+		'bg_color'       => g6_sanitize_css_color( sanitize_text_field( $post['login_bg_color'] ?? '' ), $_ld['bg_color'] ),
 		'hero_image_url' => esc_url_raw( $post['login_hero_image_url']        ?? '' ),
-		'accent_color'        => sanitize_text_field( $post['login_accent_color']      ?? '' ) ?: $_ld['accent_color'],
-		'link_color'          => sanitize_text_field( $post['login_link_color']        ?? '' ) ?: $_ld['link_color'],
+		'accent_color'        => g6_sanitize_css_color( sanitize_text_field( $post['login_accent_color'] ?? '' ), $_ld['accent_color'] ),
+		'button_text_color'   => g6_sanitize_css_color( sanitize_text_field( $post['login_button_text_color'] ?? '' ), '' ),
+		'link_color'          => g6_sanitize_css_color( sanitize_text_field( $post['login_link_color'] ?? '' ), $_ld['link_color'] ),
 		'login_error_message' => sanitize_text_field( $post['login_error_message']     ?? '' ),
 	];
 
@@ -1066,32 +1084,52 @@ function g6_settings_page_render(): void {
 				</div>
 
 				<!-- Settings fields (hidden when customizer is disabled) -->
+				<?php
+				/*
+					HOW THIS TAB IS LAID OUT — keep to it when adding settings:
+					  · Above the columns, full width: the Layout picker. It grows as
+					    layouts are added, so it gets the whole width.
+					  · Left column (.g6l-split__options): ONLY settings that visibly
+					    change the preview on the right (colours, logo, hero image…).
+					    Changing one should change what the preview shows. If it does
+					    not, it does not belong here.
+					  · Right column: the preview.
+					  · Below the columns, full width: everything else, i.e. settings
+					    the preview cannot show (error text, behaviour, redirects…).
+					A new setting that the preview CAN show also needs its
+					--g6-* variable in G6_Login_Customizer::css_vars() and in the
+					preview's vars() in this file's JS, or the preview will not follow it.
+				*/
+				?>
 				<div id="g6-login-fields" <?php if ( ! $login_on ) echo 'style="display:none"'; ?>>
-				<div class="g6s-grid" style="padding-top:0;">
-
-					<!-- Layout -->
-					<div class="g6s-card g6s-card--full">
-						<div>
-							<p class="g6s-field__label" style="margin:0 0 12px;">Layout</p>
-							<div class="g6l-layout-picker">
-								<label class="g6l-layout-card">
-									<input type="radio" name="login_layout" value="split-screen" <?php checked( $login_cfg['layout'] ?? 'split-screen', 'split-screen' ); ?>>
-									<div class="g6l-layout-card__inner">
-										<div class="g6l-layout-card__screen">
-											<div class="g6l-mock-left">
-												<div class="g6l-mock-logo"></div>
-												<div class="g6l-mock-field"></div>
-												<div class="g6l-mock-field g6l-mock-field--short"></div>
-												<div class="g6l-mock-btn"></div>
-											</div>
-											<div class="g6l-mock-right"></div>
+				<!-- Layout: full width above the columns; more layouts will be added -->
+				<div class="g6s-card g6l-layout-section">
+					<div>
+						<p class="g6s-field__label" style="margin:0 0 12px;">Layout</p>
+						<div class="g6l-layout-picker">
+							<label class="g6l-layout-card">
+								<input type="radio" name="login_layout" value="split-screen" <?php checked( $login_cfg['layout'] ?? 'split-screen', 'split-screen' ); ?>>
+								<div class="g6l-layout-card__inner">
+									<div class="g6l-layout-card__screen">
+										<div class="g6l-mock-left">
+											<div class="g6l-mock-logo"></div>
+											<div class="g6l-mock-field"></div>
+											<div class="g6l-mock-field g6l-mock-field--short"></div>
+											<div class="g6l-mock-btn"></div>
 										</div>
-										<div class="g6l-layout-card__name">Split Screen</div>
+										<div class="g6l-mock-right"></div>
 									</div>
-								</label>
-							</div>
+									<div class="g6l-layout-card__name">Split Screen</div>
+								</div>
+							</label>
 						</div>
 					</div>
+				</div>
+
+				<div class="g6l-split">
+
+					<!-- Options: one narrow column, stacked -->
+					<div class="g6l-split__options">
 
 					<!-- Logo -->
 					<div class="g6s-card">
@@ -1132,6 +1170,17 @@ function g6_settings_page_render(): void {
 								</div>
 							</div>
 							<div class="g6s-field">
+								<label class="g6s-field__label" for="login_button_text_color_hex">Button Text</label>
+								<?php
+								$_btn_text = $login_cfg['button_text_color'] ?? '';
+								$_btn_auto = g6_readable_text_on( g6_sanitize_css_color( $login_cfg['accent_color'] ?? '', '#ff6e61' ) );
+								?>
+								<div class="g6l-color-input">
+									<input type="color" id="login_button_text_color_swatch" class="g6l-swatch" value="<?php echo esc_attr( preg_match( '/^#[0-9a-fA-F]{6}$/', $_btn_text ) ? $_btn_text : $_btn_auto ); ?>">
+									<input type="text" id="login_button_text_color_hex" name="login_button_text_color" class="g6l-hex" value="<?php echo esc_attr( $_btn_text ); ?>" placeholder="Auto" data-swatch="login_button_text_color_swatch">
+								</div>
+							</div>
+							<div class="g6s-field">
 								<label class="g6s-field__label" for="login_link_color_hex">Links</label>
 								<div class="g6l-color-input">
 									<input type="color" id="login_link_color_swatch" class="g6l-swatch" value="<?php echo esc_attr( $login_cfg['link_color'] ?? '#ffffff' ); ?>">
@@ -1139,6 +1188,8 @@ function g6_settings_page_render(): void {
 								</div>
 							</div>
 						</div>
+						<p class="g6l-contrast" id="g6l-contrast" aria-live="polite"></p>
+						<p class="g6s-card__desc" style="margin:8px 0 0;">Leave Button Text empty to pick white or near-black automatically, whichever reads better on the button colour. Colours accept hex, rgb()/hsl() or var(--name).</p>
 					</div>
 
 					<!-- Hero image -->
@@ -1156,19 +1207,55 @@ function g6_settings_page_render(): void {
 						</div>
 					</div>
 
-					<!-- Error message -->
+					</div><!-- /.g6l-split__options -->
+
+					<!-- Preview: the wide column, kept in view while scrolling the options -->
+					<div class="g6l-split__preview">
+					<!-- Preview -->
 					<div class="g6s-card g6s-card--full">
 						<div class="g6s-card__header">
-							<h3 class="g6s-card__title">Login Error Message</h3>
-							<p class="g6s-card__desc">Replaces WP's default error message, which reveals whether a username exists. Leave blank to keep the default.</p>
+							<h3 class="g6s-card__title">Preview</h3>
+							<p class="g6s-card__desc">Follows your changes as you make them. Nothing is saved until you click Save.</p>
 						</div>
-						<div class="g6s-field">
-							<label class="g6s-field__label" for="login_error_message">Error Text</label>
-							<input class="g6s-field__input" type="text" id="login_error_message" name="login_error_message" value="<?php echo esc_attr( $login_cfg['login_error_message'] ?? '' ); ?>" placeholder="Those credentials don't look right.">
+						<div class="g6l-preview-bar">
+							<div class="g6l-seg" role="group" aria-label="Screen" data-group="screen">
+								<button type="button" data-value="login" aria-pressed="true">Log in</button>
+								<button type="button" data-value="lostpassword" aria-pressed="false">Lost password</button>
+								<button type="button" data-value="confirm_admin_email" aria-pressed="false">Admin email check</button>
+								<button type="button" data-value="interim" aria-pressed="false">Session expired popup</button>
+							</div>
+							<div class="g6l-seg" role="group" aria-label="Device" data-group="device">
+								<button type="button" data-value="desktop" aria-pressed="true">Desktop</button>
+								<button type="button" data-value="mobile" aria-pressed="false">Mobile</button>
+							</div>
+						</div>
+						<div class="g6l-preview" id="g6l-preview"
+							data-src="<?php echo esc_url( admin_url( 'admin-post.php?action=g6_login_preview' ) ); ?>"
+							data-default-logo="<?php echo esc_url( admin_url( 'images/wordpress-logo.svg' ) ); ?>">
+							<div class="g6l-preview__frame">
+								<iframe title="Login page preview"></iframe>
+							</div>
+							<p class="g6l-preview__error" hidden>The preview could not load. A security plugin or header may be stopping admin pages from loading in a frame.</p>
 						</div>
 					</div>
+					</div><!-- /.g6l-split__preview -->
 
-				</div><!-- /.g6s-grid -->
+				</div><!-- /.g6l-split -->
+
+				<!-- Below the columns: settings the preview does not show -->
+
+				<!-- Error message -->
+				<div class="g6s-card">
+					<div class="g6s-card__header">
+						<h3 class="g6s-card__title">Login Error Message</h3>
+						<p class="g6s-card__desc">Replaces WP's default error message, which reveals whether a username exists. Leave blank to keep the default.</p>
+					</div>
+					<div class="g6s-field">
+						<label class="g6s-field__label" for="login_error_message">Error Text</label>
+						<input class="g6s-field__input" type="text" id="login_error_message" name="login_error_message" value="<?php echo esc_attr( $login_cfg['login_error_message'] ?? '' ); ?>" placeholder="Those credentials don't look right.">
+					</div>
+				</div>
+
 				</div><!-- /#g6-login-fields -->
 
 			</div><!-- /tab: login -->
@@ -1562,7 +1649,33 @@ function g6_settings_page_render(): void {
 		.g6l-mock-field--short { width: 60%; }
 		.g6l-mock-btn { height: 6px; background: #FF6E61; border-radius: 2px; margin-top: 3px; width: 55%; }
 		.g6l-mock-right { flex: 0 0 50%; background: linear-gradient(160deg, #6b7280 0%, #9ca3af 100%); }
-		.g6l-colors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+		.g6l-colors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+		.g6l-contrast { margin: 12px 0 0; font-size: 12px; color: #6b7280; }
+		.g6l-contrast--low { color: #b91c1c; font-weight: 600; }
+		.g6l-contrast__chip { display: inline-block; padding: 2px 8px; border-radius: 4px; margin-right: 6px; font-weight: 600; }
+		.g6l-layout-section { margin-bottom: 14px; }
+		/* Login tab: options stacked in a narrow left column, preview on the right and kept in view. */
+		.g6l-split { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 14px; align-items: start; padding: 0 0 24px; }
+		.g6l-split__options { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+		.g6l-split__preview { position: sticky; top: 46px; min-width: 0; }
+		@media (max-width: 1100px) {
+			.g6l-split { grid-template-columns: 1fr; }
+			.g6l-split__preview { position: static; order: -1; }
+		}
+		.g6l-preview-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+		.g6l-seg { display: inline-flex; flex-wrap: wrap; border: 1.5px solid #d1d5db; border-radius: 6px; overflow: hidden; }
+		.g6l-seg button { border: 0; background: #fff; padding: 6px 12px; font-size: 12px; line-height: 1.4; color: #374151; cursor: pointer; }
+		.g6l-seg button + button { border-left: 1px solid #e5e7eb; }
+		.g6l-seg button:hover { background: #f3f4f6; }
+		.g6l-seg button[aria-pressed="true"] { background: #111827; color: #fff; }
+		.g6l-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+		.g6l-seg button:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; }
+		.g6l-preview { position: relative; display: flex; justify-content: center; padding: 16px; border-radius: 8px; background: #e5e7eb; overflow: hidden; }
+		.g6l-preview--popup { background: #3f3f46; }
+		.g6l-preview__frame { flex: none; overflow: hidden; background: #fff; border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
+		.g6l-preview__frame iframe { display: block; border: 0; transform-origin: 0 0; }
+		.g6l-preview__error { position: absolute; inset: 16px; margin: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #fff; border-radius: 4px; color: #6b7280; }
+		.g6l-preview__error[hidden] { display: none; }
 		@media (max-width: 900px) { .g6l-colors { grid-template-columns: 1fr; } }
 		.g6l-color-input {
 			display: flex; align-items: center; gap: 8px;
@@ -1920,8 +2033,195 @@ function g6_settings_page_render(): void {
 			hex.addEventListener('input', function() {
 				if (/^#[0-9a-fA-F]{6}$/.test(this.value)) swatch.value = this.value;
 			});
-			swatch.addEventListener('input', function() { hex.value = this.value; });
+			swatch.addEventListener('input', function() { hex.value = this.value; hex.dispatchEvent(new Event('input', { bubbles: true })); });
 		});
+
+		// Colour helpers shared by the contrast readout and the preview.
+		// Mirror g6_sanitize_css_color(), g6_hex_to_rgb(), g6_contrast_ratio() and
+		// g6_readable_text_on() in config.php, so the preview shows what the login
+		// page will print. Only hex can be measured; var()/rgb() have no ratio.
+		var g6Color = (function() {
+			function rgb(hex) {
+				var m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec((hex || '').trim());
+				if (!m) return null;
+				var h = m[1].length <= 4 ? m[1].replace(/./g, '$&$&').slice(0, 6) : m[1].slice(0, 6);
+				return [0, 2, 4].map(function(i) { return parseInt(h.substr(i, 2), 16); });
+			}
+			function lum(c) {
+				return c.map(function(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })
+					.reduce(function(s, v, i) { return s + v * [0.2126, 0.7152, 0.0722][i]; }, 0);
+			}
+			function ratio(a, b) {
+				var ca = rgb(a), cb = rgb(b);
+				if (!ca || !cb) return null;
+				var la = lum(ca), lb = lum(cb);
+				return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+			}
+			function readableOn(bg) {
+				var w = ratio(bg, '#ffffff'), d = ratio(bg, '#111111');
+				return (w !== null && d !== null && d > w) ? '#111111' : '#ffffff';
+			}
+			function safe(value, fallback) {
+				var v = (value || '').trim();
+				if (!v || v.length > 100) return fallback;
+				if (!/^[#a-zA-Z0-9(),.%\s\/_-]+$/.test(v)) return fallback;
+				if (/(url|image-set|expression|image)\s*\(/i.test(v)) return fallback;
+				if (v.charAt(0) === '#' && !/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return fallback;
+				return v;
+			}
+			return { rgb: rgb, ratio: ratio, readableOn: readableOn, safe: safe };
+		})();
+
+		// Button text contrast readout.
+		(function() {
+			var out    = document.getElementById('g6l-contrast');
+			var bgIn   = document.getElementById('login_accent_color_hex');
+			var textIn = document.getElementById('login_button_text_color_hex');
+			var textSw = document.getElementById('login_button_text_color_swatch');
+			if (!out || !bgIn || !textIn) return;
+			var ratio = g6Color.ratio;
+
+			function update() {
+				var bg   = bgIn.value.trim();
+				var auto = !textIn.value.trim();
+				var text = textIn.value.trim();
+				if (auto) {
+					text = g6Color.readableOn(bg);
+					if (textSw) textSw.value = text;
+				}
+				var r = ratio(bg, text);
+				out.className = 'g6l-contrast';
+				if (r === null) { out.textContent = ''; return; }
+				var low = r < 4.5;
+				if (low) out.classList.add('g6l-contrast--low');
+				out.innerHTML = '';
+				var chip = document.createElement('span');
+				chip.className = 'g6l-contrast__chip';
+				chip.style.background = bg;
+				chip.style.color = text;
+				chip.textContent = 'Log In';
+				out.appendChild(chip);
+				out.appendChild(document.createTextNode(
+					'Contrast ' + r.toFixed(1) + ':1' + (auto ? ' (auto)' : '') +
+					(low ? ' — below 4.5:1, hard to read.' : ' — readable.')
+				));
+			}
+			bgIn.addEventListener('input', update);
+			textIn.addEventListener('input', update);
+			update();
+		})();
+
+		// Live preview. The iframe is a stand-alone copy of the login page whose
+		// CSS reads every setting from var(--g6-*) on <body>; this sets those
+		// variables from the fields, so it follows edits without reloading.
+		(function() {
+			var preview = document.getElementById('g6l-preview');
+			if (!preview) return;
+			var wrap   = preview.querySelector('.g6l-preview__frame');
+			var iframe = wrap.querySelector('iframe');
+			var error  = preview.querySelector('.g6l-preview__error');
+			var fields = document.getElementById('g6-login-fields');
+			var SIZES  = {
+				desktop: { w: 1280, h: 800 },
+				mobile:  { w: 390,  h: 780 },
+				interim: { w: 380,  h: 385 }   // wp-auth-check: 380 wide, 415 max minus 30 padding
+			};
+			var state  = { screen: 'login', device: 'desktop' };
+			var loaded = '';
+
+			function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+			function cssUrl(u) { return 'url(' + JSON.stringify(u) + ')'; }
+
+			function vars() {
+				var accent = g6Color.safe(val('login_accent_color_hex'), '#ff6e61');
+				var rgb    = g6Color.rgb(accent);
+				var logo   = val('login_logo_url') || preview.dataset.defaultLogo;
+				var hero   = val('login_hero_image_url');
+				var height = parseInt(val('login_logo_height'), 10);
+				return {
+					'--g6-bg':          g6Color.safe(val('login_bg_color_hex'), '#111111'),
+					'--g6-accent':      accent,
+					'--g6-button-text': g6Color.safe(val('login_button_text_color_hex'), g6Color.readableOn(accent)),
+					'--g6-link':        g6Color.safe(val('login_link_color_hex'), '#ffffff'),
+					'--g6-logo':        cssUrl(logo),
+					'--g6-logo-h':      (isNaN(height) ? 65 : Math.abs(height)) + 'px',
+					'--g6-hero':        hero ? cssUrl(hero) : 'none',
+					'--wp-admin-theme-color--rgb': rgb ? rgb.join(', ') : null
+				};
+			}
+
+			function apply() {
+				var doc;
+				try { doc = iframe.contentDocument; } catch (e) { doc = null; }
+				if (!doc || !doc.body) return;
+				var v = vars();
+				Object.keys(v).forEach(function(name) {
+					if (v[name] === null) doc.body.style.removeProperty(name);
+					else doc.body.style.setProperty(name, v[name]);
+				});
+			}
+
+			function layout() {
+				var popup = state.screen === 'interim';
+				var size  = SIZES[popup ? 'interim' : state.device];
+				var avail = preview.clientWidth - 32;
+				if (avail <= 0) return false;
+				// The column is sticky, so the whole card has to fit the window: leave room
+				// for the admin bar, the card header and the screen/device buttons.
+				var maxH  = popup ? size.h : Math.max(320, window.innerHeight - 240);
+				var scale = Math.min(1, avail / size.w, maxH / size.h);
+				wrap.style.width  = Math.round(size.w * scale) + 'px';
+				wrap.style.height = Math.round(size.h * scale) + 'px';
+				iframe.style.width  = size.w + 'px';
+				iframe.style.height = size.h + 'px';
+				iframe.style.transform = 'scale(' + scale + ')';
+				preview.classList.toggle('g6l-preview--popup', popup);
+				return true;
+			}
+
+			function load() {
+				var src = preview.dataset.src + '&screen=' + encodeURIComponent(state.screen);
+				if (loaded === src) return;
+				loaded = src;
+				error.hidden = true;
+				iframe.src = src;
+			}
+
+			// Only once the preview is on screen: the Login tab and the fields
+			// start hidden, and a hidden iframe has nothing to measure.
+			function refresh() { if (layout()) load(); }
+
+			iframe.addEventListener('load', function() {
+				var ok = false;
+				try { ok = !!iframe.contentDocument.getElementById('login'); } catch (e) { ok = false; }
+				error.hidden = ok;
+				if (ok) apply();
+			});
+
+			document.querySelectorAll('.g6l-seg').forEach(function(group) {
+				group.addEventListener('click', function(e) {
+					var btn = e.target.closest('button');
+					if (!btn || btn.disabled) return;
+					state[group.dataset.group] = btn.dataset.value;
+					group.querySelectorAll('button').forEach(function(b) {
+						b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+					});
+					// The popup is one fixed size, whatever the device.
+					document.querySelectorAll('.g6l-seg[data-group="device"] button').forEach(function(b) {
+						b.disabled = state.screen === 'interim';
+					});
+					refresh();
+				});
+			});
+
+			if (fields) {
+				fields.addEventListener('input', apply);
+				fields.addEventListener('change', apply);
+			}
+			if (window.ResizeObserver) new ResizeObserver(refresh).observe(preview);
+			window.addEventListener("resize", refresh);
+			refresh();
+		})();
 
 		// WordPress media library picker
 		document.querySelectorAll('.g6l-media-btn').forEach(function(btn) {
@@ -1937,7 +2237,7 @@ function g6_settings_page_render(): void {
 					var attachment = frame.state().get('selection').first().toJSON();
 					var url        = attachment.url;
 					var input      = document.getElementById(targetId);
-					if (input) { input.value = url; input.dispatchEvent(new Event('input')); }
+					if (input) { input.value = url; input.dispatchEvent(new Event('input', { bubbles: true })); }
 				});
 				frame.open();
 			});
