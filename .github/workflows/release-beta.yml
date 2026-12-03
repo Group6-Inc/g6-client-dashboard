@@ -61,6 +61,7 @@ jobs:
             | xargs -0 -n1 php -l > /dev/null
           php tests/test-g6-api.php
           php tests/test-widget-order.php
+          php tests/test-login-colors.php
 
       - name: Build beta zip
         run: |

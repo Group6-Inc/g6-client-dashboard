@@ -292,10 +292,12 @@ function g6_settings_handle_save( array &$config ): void {
 		'layout'         => sanitize_text_field( $post['login_layout']        ?? $_ld['layout'] ),
 		'logo_url'       => esc_url_raw( $post['login_logo_url']              ?? '' ),
 		'logo_height'    => absint( $post['login_logo_height']                ?? $_ld['logo_height'] ),
-		'bg_color'       => sanitize_text_field( $post['login_bg_color']      ?? '' ) ?: $_ld['bg_color'],
+		// A colour that could break out of the login CSS is dropped back to the default.
+		'bg_color'       => g6_sanitize_css_color( sanitize_text_field( $post['login_bg_color'] ?? '' ), $_ld['bg_color'] ),
 		'hero_image_url' => esc_url_raw( $post['login_hero_image_url']        ?? '' ),
-		'accent_color'        => sanitize_text_field( $post['login_accent_color']      ?? '' ) ?: $_ld['accent_color'],
-		'link_color'          => sanitize_text_field( $post['login_link_color']        ?? '' ) ?: $_ld['link_color'],
+		'accent_color'        => g6_sanitize_css_color( sanitize_text_field( $post['login_accent_color'] ?? '' ), $_ld['accent_color'] ),
+		'button_text_color'   => g6_sanitize_css_color( sanitize_text_field( $post['login_button_text_color'] ?? '' ), '' ),
+		'link_color'          => g6_sanitize_css_color( sanitize_text_field( $post['login_link_color'] ?? '' ), $_ld['link_color'] ),
 		'login_error_message' => sanitize_text_field( $post['login_error_message']     ?? '' ),
 	];
 
@@ -1132,6 +1134,17 @@ function g6_settings_page_render(): void {
 								</div>
 							</div>
 							<div class="g6s-field">
+								<label class="g6s-field__label" for="login_button_text_color_hex">Button Text</label>
+								<?php
+								$_btn_text = $login_cfg['button_text_color'] ?? '';
+								$_btn_auto = g6_readable_text_on( g6_sanitize_css_color( $login_cfg['accent_color'] ?? '', '#ff6e61' ) );
+								?>
+								<div class="g6l-color-input">
+									<input type="color" id="login_button_text_color_swatch" class="g6l-swatch" value="<?php echo esc_attr( preg_match( '/^#[0-9a-fA-F]{6}$/', $_btn_text ) ? $_btn_text : $_btn_auto ); ?>">
+									<input type="text" id="login_button_text_color_hex" name="login_button_text_color" class="g6l-hex" value="<?php echo esc_attr( $_btn_text ); ?>" placeholder="Auto" data-swatch="login_button_text_color_swatch">
+								</div>
+							</div>
+							<div class="g6s-field">
 								<label class="g6s-field__label" for="login_link_color_hex">Links</label>
 								<div class="g6l-color-input">
 									<input type="color" id="login_link_color_swatch" class="g6l-swatch" value="<?php echo esc_attr( $login_cfg['link_color'] ?? '#ffffff' ); ?>">
@@ -1139,6 +1152,8 @@ function g6_settings_page_render(): void {
 								</div>
 							</div>
 						</div>
+						<p class="g6l-contrast" id="g6l-contrast" aria-live="polite"></p>
+						<p class="g6s-card__desc" style="margin:8px 0 0;">Leave Button Text empty to pick white or near-black automatically, whichever reads better on the button colour. Colours accept hex, rgb()/hsl() or var(--name).</p>
 					</div>
 
 					<!-- Hero image -->
@@ -1562,7 +1577,10 @@ function g6_settings_page_render(): void {
 		.g6l-mock-field--short { width: 60%; }
 		.g6l-mock-btn { height: 6px; background: #FF6E61; border-radius: 2px; margin-top: 3px; width: 55%; }
 		.g6l-mock-right { flex: 0 0 50%; background: linear-gradient(160deg, #6b7280 0%, #9ca3af 100%); }
-		.g6l-colors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+		.g6l-colors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+		.g6l-contrast { margin: 12px 0 0; font-size: 12px; color: #6b7280; }
+		.g6l-contrast--low { color: #b91c1c; font-weight: 600; }
+		.g6l-contrast__chip { display: inline-block; padding: 2px 8px; border-radius: 4px; margin-right: 6px; font-weight: 600; }
 		@media (max-width: 900px) { .g6l-colors { grid-template-columns: 1fr; } }
 		.g6l-color-input {
 			display: flex; align-items: center; gap: 8px;
@@ -1920,8 +1938,64 @@ function g6_settings_page_render(): void {
 			hex.addEventListener('input', function() {
 				if (/^#[0-9a-fA-F]{6}$/.test(this.value)) swatch.value = this.value;
 			});
-			swatch.addEventListener('input', function() { hex.value = this.value; });
+			swatch.addEventListener('input', function() { hex.value = this.value; hex.dispatchEvent(new Event('input')); });
 		});
+
+		// Button text contrast readout. Mirrors g6_readable_text_on() / g6_contrast_ratio()
+		// in config.php; only hex values can be measured, so var()/rgb() show no ratio.
+		(function() {
+			var out    = document.getElementById('g6l-contrast');
+			var bgIn   = document.getElementById('login_accent_color_hex');
+			var textIn = document.getElementById('login_button_text_color_hex');
+			var textSw = document.getElementById('login_button_text_color_swatch');
+			if (!out || !bgIn || !textIn) return;
+
+			function rgb(hex) {
+				var m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec((hex || '').trim());
+				if (!m) return null;
+				var h = m[1].length <= 4 ? m[1].replace(/./g, '$&$&').slice(0, 6) : m[1].slice(0, 6);
+				return [0, 2, 4].map(function(i) { return parseInt(h.substr(i, 2), 16); });
+			}
+			function lum(c) {
+				return c.map(function(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })
+					.reduce(function(s, v, i) { return s + v * [0.2126, 0.7152, 0.0722][i]; }, 0);
+			}
+			function ratio(a, b) {
+				var ca = rgb(a), cb = rgb(b);
+				if (!ca || !cb) return null;
+				var la = lum(ca), lb = lum(cb);
+				return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+			}
+			function update() {
+				var bg   = bgIn.value.trim();
+				var auto = !textIn.value.trim();
+				var text = textIn.value.trim();
+				if (auto) {
+					var w = ratio(bg, '#ffffff'), d = ratio(bg, '#111111');
+					text = (w !== null && d !== null && d > w) ? '#111111' : '#ffffff';
+					if (textSw) textSw.value = text;
+				}
+				var r = ratio(bg, text);
+				out.className = 'g6l-contrast';
+				if (r === null) { out.textContent = ''; return; }
+				var low = r < 4.5;
+				if (low) out.classList.add('g6l-contrast--low');
+				out.innerHTML = '';
+				var chip = document.createElement('span');
+				chip.className = 'g6l-contrast__chip';
+				chip.style.background = bg;
+				chip.style.color = text;
+				chip.textContent = 'Log In';
+				out.appendChild(chip);
+				out.appendChild(document.createTextNode(
+					'Contrast ' + r.toFixed(1) + ':1' + (auto ? ' (auto)' : '') +
+					(low ? ' — below 4.5:1, hard to read. Pick a darker button or different text colour.' : ' — readable.')
+				));
+			}
+			bgIn.addEventListener('input', update);
+			textIn.addEventListener('input', update);
+			update();
+		})();
 
 		// WordPress media library picker
 		document.querySelectorAll('.g6l-media-btn').forEach(function(btn) {
