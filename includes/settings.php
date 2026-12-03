@@ -1084,35 +1084,52 @@ function g6_settings_page_render(): void {
 				</div>
 
 				<!-- Settings fields (hidden when customizer is disabled) -->
+				<?php
+				/*
+					HOW THIS TAB IS LAID OUT — keep to it when adding settings:
+					  · Above the columns, full width: the Layout picker. It grows as
+					    layouts are added, so it gets the whole width.
+					  · Left column (.g6l-split__options): ONLY settings that visibly
+					    change the preview on the right (colours, logo, hero image…).
+					    Changing one should change what the preview shows. If it does
+					    not, it does not belong here.
+					  · Right column: the preview.
+					  · Below the columns, full width: everything else, i.e. settings
+					    the preview cannot show (error text, behaviour, redirects…).
+					A new setting that the preview CAN show also needs its
+					--g6-* variable in G6_Login_Customizer::css_vars() and in the
+					preview's vars() in this file's JS, or the preview will not follow it.
+				*/
+				?>
 				<div id="g6-login-fields" <?php if ( ! $login_on ) echo 'style="display:none"'; ?>>
+				<!-- Layout: full width above the columns; more layouts will be added -->
+				<div class="g6s-card g6l-layout-section">
+					<div>
+						<p class="g6s-field__label" style="margin:0 0 12px;">Layout</p>
+						<div class="g6l-layout-picker">
+							<label class="g6l-layout-card">
+								<input type="radio" name="login_layout" value="split-screen" <?php checked( $login_cfg['layout'] ?? 'split-screen', 'split-screen' ); ?>>
+								<div class="g6l-layout-card__inner">
+									<div class="g6l-layout-card__screen">
+										<div class="g6l-mock-left">
+											<div class="g6l-mock-logo"></div>
+											<div class="g6l-mock-field"></div>
+											<div class="g6l-mock-field g6l-mock-field--short"></div>
+											<div class="g6l-mock-btn"></div>
+										</div>
+										<div class="g6l-mock-right"></div>
+									</div>
+									<div class="g6l-layout-card__name">Split Screen</div>
+								</div>
+							</label>
+						</div>
+					</div>
+				</div>
+
 				<div class="g6l-split">
 
 					<!-- Options: one narrow column, stacked -->
 					<div class="g6l-split__options">
-
-					<!-- Layout -->
-					<div class="g6s-card g6s-card--full">
-						<div>
-							<p class="g6s-field__label" style="margin:0 0 12px;">Layout</p>
-							<div class="g6l-layout-picker">
-								<label class="g6l-layout-card">
-									<input type="radio" name="login_layout" value="split-screen" <?php checked( $login_cfg['layout'] ?? 'split-screen', 'split-screen' ); ?>>
-									<div class="g6l-layout-card__inner">
-										<div class="g6l-layout-card__screen">
-											<div class="g6l-mock-left">
-												<div class="g6l-mock-logo"></div>
-												<div class="g6l-mock-field"></div>
-												<div class="g6l-mock-field g6l-mock-field--short"></div>
-												<div class="g6l-mock-btn"></div>
-											</div>
-											<div class="g6l-mock-right"></div>
-										</div>
-										<div class="g6l-layout-card__name">Split Screen</div>
-									</div>
-								</label>
-							</div>
-						</div>
-					</div>
 
 					<!-- Logo -->
 					<div class="g6s-card">
@@ -1190,18 +1207,6 @@ function g6_settings_page_render(): void {
 						</div>
 					</div>
 
-					<!-- Error message -->
-					<div class="g6s-card g6s-card--full">
-						<div class="g6s-card__header">
-							<h3 class="g6s-card__title">Login Error Message</h3>
-							<p class="g6s-card__desc">Replaces WP's default error message, which reveals whether a username exists. Leave blank to keep the default.</p>
-						</div>
-						<div class="g6s-field">
-							<label class="g6s-field__label" for="login_error_message">Error Text</label>
-							<input class="g6s-field__input" type="text" id="login_error_message" name="login_error_message" value="<?php echo esc_attr( $login_cfg['login_error_message'] ?? '' ); ?>" placeholder="Those credentials don't look right.">
-						</div>
-					</div>
-
 					</div><!-- /.g6l-split__options -->
 
 					<!-- Preview: the wide column, kept in view while scrolling the options -->
@@ -1236,6 +1241,21 @@ function g6_settings_page_render(): void {
 					</div><!-- /.g6l-split__preview -->
 
 				</div><!-- /.g6l-split -->
+
+				<!-- Below the columns: settings the preview does not show -->
+
+				<!-- Error message -->
+				<div class="g6s-card">
+					<div class="g6s-card__header">
+						<h3 class="g6s-card__title">Login Error Message</h3>
+						<p class="g6s-card__desc">Replaces WP's default error message, which reveals whether a username exists. Leave blank to keep the default.</p>
+					</div>
+					<div class="g6s-field">
+						<label class="g6s-field__label" for="login_error_message">Error Text</label>
+						<input class="g6s-field__input" type="text" id="login_error_message" name="login_error_message" value="<?php echo esc_attr( $login_cfg['login_error_message'] ?? '' ); ?>" placeholder="Those credentials don't look right.">
+					</div>
+				</div>
+
 				</div><!-- /#g6-login-fields -->
 
 			</div><!-- /tab: login -->
@@ -1633,6 +1653,7 @@ function g6_settings_page_render(): void {
 		.g6l-contrast { margin: 12px 0 0; font-size: 12px; color: #6b7280; }
 		.g6l-contrast--low { color: #b91c1c; font-weight: 600; }
 		.g6l-contrast__chip { display: inline-block; padding: 2px 8px; border-radius: 4px; margin-right: 6px; font-weight: 600; }
+		.g6l-layout-section { margin-bottom: 14px; }
 		/* Login tab: options stacked in a narrow left column, preview on the right and kept in view. */
 		.g6l-split { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 14px; align-items: start; padding: 0 0 24px; }
 		.g6l-split__options { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
